@@ -16,7 +16,8 @@ the same Bazel binary (devhusdk `9.4.0-dx31`).
 `bench/bench.sh` runs alternating rounds (base first in odd rounds, patched first in even ones) on
 `macos-15` (arm64) and `macos-15-intel` (x86_64). Each measurement:
 
-1. empties the xcrun cache (`xcrun --kill-cache`) and the disk cache (`sudo purge`);
+1. in `cold` mode (the default), empties the xcrun cache (`xcrun --kill-cache`) and the disk
+   cache (`sudo purge`); `warm` mode leaves both as the previous measurement left them;
 2. runs `bazel fetch --repo=@xc_<arm>` with a new output base, so a new server;
 3. takes the duration of the repository's "Fetching repository" profile event, and the wall time
    of the whole command;

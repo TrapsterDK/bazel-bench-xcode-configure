@@ -2,9 +2,10 @@
 # Times the base and patched xcode_configure repository rules in alternating order.
 # Every measurement gets a new output base (so a new Bazel server), an emptied xcrun cache and a
 # purged disk cache, like a fresh CI runner, and records the generated BUILD file.
-# Usage: bench.sh <bazel> <results_dir> <rounds>
+# With mode "warm", the xcrun and disk caches are left as they are instead.
+# Usage: bench.sh <bazel> <results_dir> <rounds> [cold|warm]
 set -euo pipefail
-bazel=$1 res=$2 rounds=$3
+bazel=$1 res=$2 rounds=$3 mode=${4:-cold}
 ws=$(cd "$(dirname "$0")/.." && pwd)
 scratch=$(mktemp -d)
 mkdir -p "$res"
@@ -16,8 +17,10 @@ now() { python3 -I -c 'import time; print(f"{time.time():.3f}")'; }
 measure() {
   local round=$1 arm=$2
   local ob="$scratch/ob-$round-$arm" tag="$round-$arm"
-  xcrun --kill-cache
-  sudo purge
+  if [[ "$mode" == cold ]]; then
+    xcrun --kill-cache
+    sudo purge
+  fi
   local start end
   start=$(now)
   (cd "$ws" && "$bazel" --ignore_all_rc_files --output_base="$ob" fetch --lockfile_mode=off \

@@ -8,6 +8,9 @@ on:
       rounds:
         description: Alternating rounds per runner
         default: "10"
+      mode:
+        description: cold (empty xcrun and disk caches before each measurement) or warm
+        default: cold
 
 permissions:
   contents: read
@@ -28,7 +31,7 @@ jobs:
       - name: Install Bazel
         run: bench/install_bazel.sh "$BAZEL_TAG" "$RUNNER_TEMP/bin"
       - name: Bench
-        run: bench/bench.sh "$RUNNER_TEMP/bin/bazel" "$RUNNER_TEMP/res" "${{ inputs.rounds }}"
+        run: bench/bench.sh "$RUNNER_TEMP/bin/bazel" "$RUNNER_TEMP/res" "${{ inputs.rounds }}" "${{ inputs.mode }}"
       - name: Diagnose
         if: always()
         run: bench/diag.sh "$RUNNER_TEMP/res"
@@ -38,5 +41,5 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: res-${{ matrix.runner }}
+          name: res-${{ inputs.mode }}-${{ matrix.runner }}
           path: ${{ runner.temp }}/res

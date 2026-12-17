@@ -33,6 +33,13 @@ cold
 timed compile_locator "" env -i DEVELOPER_DIR= xcrun --sdk macosx clang -mmacosx-version-min=10.13 \
   -fobjc-arc -framework CoreServices -framework Foundation -o "$work/xcode-locator-bin" "$src"
 cold
+timed find_clang "" env -i DEVELOPER_DIR= xcrun --sdk macosx --find clang > "$work/clang.txt"
+sdk_path=$(env -i DEVELOPER_DIR= xcrun --sdk macosx --show-sdk-path)
+sudo purge
+timed compile_locator_without_xcrun "" "$(cat "$work/clang.txt")" -isysroot "$sdk_path" \
+  -mmacosx-version-min=10.13 -fobjc-arc -framework CoreServices -framework Foundation \
+  -o "$work/xcode-locator-bin2" "$src"
+cold
 timed run_locator "" "$work/xcode-locator-bin" -v > "$work/locator.txt" 2> "$work/locator.err"
 cp "$work/locator.txt" "$res/locator.txt"
 
@@ -44,7 +51,12 @@ while IFS=: read -r version _ dir; do
   timed sdk_xcrun "$version" env DEVELOPER_DIR="$dir" xcrun xcodebuild -version -sdk > "$work/$i.xcrun.txt"
   cold
   timed sdk_direct "$version" env DEVELOPER_DIR="$dir" "$dir/usr/bin/xcodebuild" -version -sdk > "$work/$i.direct.txt"
-  if cmp -s "$work/$i.xcrun.txt" "$work/$i.direct.txt"; then same=same; else same=DIFFERENT; fi
+  if cmp -s "$work/$i.xcrun.txt" "$work/$i.direct.txt"; then
+    same=same
+  else
+    same=DIFFERENT
+    diff "$work/$i.xcrun.txt" "$work/$i.direct.txt" > "$res/diag-sdk-$version.diff" || true
+  fi
   printf 'sdk_output_xcrun_vs_direct\t0\t%s %s\n' "$version" "$same" >> "$out"
   cold
   timed find_xcodebuild "$version" env DEVELOPER_DIR="$dir" xcrun --find xcodebuild > /dev/null
