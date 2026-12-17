@@ -1,0 +1,42 @@
+# Benchmarks the base and patched xcode_configure repository rules on GitHub-hosted macOS runners.
+# See README.md.
+name: bench
+
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: Alternating rounds per runner
+        default: "10"
+
+permissions:
+  contents: read
+
+env:
+  BAZEL_TAG: 9.4.0-dx31
+
+jobs:
+  bench:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Bazel
+        run: bench/install_bazel.sh "$BAZEL_TAG" "$RUNNER_TEMP/bin"
+      - name: Bench
+        run: bench/bench.sh "$RUNNER_TEMP/bin/bazel" "$RUNNER_TEMP/res" "${{ inputs.rounds }}"
+      - name: Diagnose
+        if: always()
+        run: bench/diag.sh "$RUNNER_TEMP/res"
+      - name: Summarize
+        if: always()
+        run: python3 -I bench/summarize.py "$RUNNER_TEMP/res" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: res-${{ matrix.runner }}
+          path: ${{ runner.temp }}/res

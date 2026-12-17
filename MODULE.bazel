@@ -1,0 +1,4 @@
+module(name = "bench_xcode_configure")
+
+ext = use_extension("//bench:ext.bzl", "ext")
+use_repo(ext, "xc_base", "xc_patched")
