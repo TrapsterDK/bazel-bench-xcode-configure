@@ -1,0 +1,36 @@
+# Runs Bazel's own xcode_configure integration test on a devhusdk/bazel ref on a macOS runner.
+name: apple-test
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: devhusdk/bazel ref to test
+        default: dx-xcode-configure-speed
+      runner:
+        description: macOS runner
+        default: macos-15
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: devhusdk/bazel
+          ref: ${{ inputs.ref }}
+      - uses: bazelbuild/setup-bazelisk@v3
+      - name: Test
+        run: >-
+          bazel test --test_output=all --verbose_failures
+          //src/test/shell/bazel/apple:bazel_apple_test
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testlogs-${{ inputs.runner }}
+          path: bazel-testlogs/src/test/shell/bazel/apple/**/test.*
+          if-no-files-found: ignore
