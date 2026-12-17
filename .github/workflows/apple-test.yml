@@ -21,16 +21,42 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          path: bench
+      - uses: actions/checkout@v4
+        with:
           repository: devhusdk/bazel
           ref: ${{ inputs.ref }}
+          path: bazel
       - uses: bazelbuild/setup-bazelisk@v3
+      # The test's Bazel prefers IPv6 when there is an IPv6 default route, and on these runners
+      # that route reaches nothing ("No route to host" from the registry).
+      - name: Drop the IPv6 default route
+        run: |
+          netstat -rn -f inet6 | awk '/^default/ {print $2, $4}' | while read -r gateway netif; do
+            sudo route -n delete -inet6 default "$gateway" -ifscope "$netif" || true
+          done
+          netstat -rn -f inet6 | grep '^default' || echo "no IPv6 default route left"
       - name: Test
+        working-directory: bazel
         run: >-
           bazel test --test_output=all --verbose_failures
           //src/test/shell/bazel/apple:bazel_apple_test
+      - name: Compare @local_config_xcode with the released Bazel
+        if: always()
+        working-directory: bazel
+        run: |
+          bazel build //src:bazel
+          cp bazel-bin/src/bazel "$RUNNER_TEMP/bazel-built"
+          ../bench/bench/install_bazel.sh "$BASE_TAG" "$RUNNER_TEMP/base"
+          xcrun --kill-cache
+          ../bench/bench/e2e.sh "$RUNNER_TEMP/e2e" base="$RUNNER_TEMP/base/bazel" built="$RUNNER_TEMP/bazel-built"
+        env:
+          BASE_TAG: 9.4.0-dx31
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: testlogs-${{ inputs.runner }}
-          path: bazel-testlogs/src/test/shell/bazel/apple/**/test.*
+          path: |
+            bazel/bazel-testlogs/src/test/shell/bazel/apple/**/test.*
+            ${{ runner.temp }}/e2e
           if-no-files-found: ignore

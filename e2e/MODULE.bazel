@@ -1,0 +1,4 @@
+module(name = "e2e_xcode_configure")
+
+xc = use_extension("@bazel_tools//tools/osx:xcode_configure.bzl", "xcode_configure_extension")
+use_repo(xc, "local_config_xcode")
