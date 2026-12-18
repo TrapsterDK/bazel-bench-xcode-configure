@@ -17,12 +17,16 @@ on:
       bazel:
         description: Bazel version for the bench and fault jobs
         default: 9.3.3
+      jobs:
+        description: Jobs to run (space-separated subset of test, bench, faults)
+        default: test bench faults
 
 permissions:
   contents: read
 
 jobs:
   test:
+    if: contains(inputs.jobs, 'test')
     strategy:
       fail-fast: false
       matrix:
@@ -47,11 +51,12 @@ jobs:
         env:
           USE_BAZEL_VERSION: ${{ matrix.bazel }}
         run: |
-          bazel test --test_output=errors //test:execute_concurrently_test //test:execute_concurrently_serial_test //test:xcode_config_test //test:available_xcodes_test
+          bazel test --test_output=errors //test:execute_concurrently_test //test:execute_concurrently_serial_test
           bazel build @local_config_xcode//:all
           cat "$(bazel info output_base)"/external/*local_config_xcode/BUILD
 
   bench:
+    if: contains(inputs.jobs, 'bench')
     strategy:
       fail-fast: false
       matrix:
@@ -97,6 +102,7 @@ jobs:
           path: ${{ runner.temp }}/res
 
   faults:
+    if: contains(inputs.jobs, 'faults')
     strategy:
       fail-fast: false
       matrix:

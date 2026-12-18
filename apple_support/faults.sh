@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Breaks one installed Xcode that is not the selected one in each of these ways, fetches
-# apple_support's @local_config_xcode with the base and patched sources (new output base each),
-# and requires byte-identical BUILD files:
+# apple_support's @local_config_xcode with the base and patched sources (new output base each).
+# The BUILD files must be byte-identical apart from the "# Error:" comment of the broken Xcode,
+# which embeds the failed query's output and is printed for both:
 #   fail:    its xcodebuild prints to stderr and exits 1
 #   missing: its xcodebuild does not exist (the patched rule falls back to xcrun)
 #   hang:    its xcodebuild never exits, with BAZEL_OSX_EXECUTE_TIMEOUT=60; afterwards no
@@ -39,11 +40,12 @@ for fault in fail missing hang; do
   sudo rm -f "$xcodebuild"
   timeout=600
   case $fault in
-    fail) fake 'echo "fake xcodebuild failure" >&2; exit 1' ;;
+    fail) fake "echo run >> '$scratch/runs'; echo 'fake xcodebuild failure' >&2; exit 1" ;;
     missing) ;;
     hang) fake 'exec sleep 987'; timeout=60 ;;
   esac
   for arm in base patched; do
+    : > "$scratch/runs"
     ob="$scratch/ob-$fault-$arm"
     start=$(python3 -I -c 'import time; print(time.time())')
     (cd "$scratch/ws-$arm" && BAZEL_OSX_EXECUTE_TIMEOUT=$timeout "$bazel" --ignore_all_rc_files \
@@ -58,20 +60,26 @@ for fault in fail missing hang; do
     ls -A "$repo" > "$res/$fault-$arm.contents"
     (cd "$scratch/ws-$arm" && "$bazel" --ignore_all_rc_files --output_base="$ob" shutdown)
     rm -rf "$ob" || sudo rm -rf "$ob"
-    printf '%s %s: %.2f s, error lines: %s, leftover processes: %s\n' "$fault" "$arm" \
+    printf '%s %s: %.2f s, error lines: %s, fake xcodebuild runs: %s, leftover processes: %s\n' "$fault" "$arm" \
       "$(python3 -I -c 'import sys; print(float(sys.argv[2]) - float(sys.argv[1]))' "$start" "$end")" \
-      "$(grep -c '^# Error' "$res/$fault-$arm.BUILD" || true)" "${left:-none}" | tee -a "$res/faults.txt"
+      "$(grep -c '^# Error' "$res/$fault-$arm.BUILD" || true)" "$(wc -l < "$scratch/runs" | tr -d ' ')" \
+      "${left:-none}" | tee -a "$res/faults.txt"
+    grep -h '^# Error' "$res/$fault-$arm.BUILD" | sed "s/^/  $arm: /" | tee -a "$res/faults.txt" || true
     if [[ -n "$left" ]]; then status=1; pkill -f "sleep 987" || true; fi
   done
-  if cmp -s "$res/$fault-base.BUILD" "$res/$fault-patched.BUILD" &&
-     cmp -s "$res/$fault-base.contents" "$res/$fault-patched.contents"; then
-    echo "$fault identical" | tee -a "$res/faults.txt"
+  if cmp -s "$res/$fault-base.BUILD" "$res/$fault-patched.BUILD"; then
+    echo "$fault: BUILD identical" | tee -a "$res/faults.txt"
+  elif cmp -s <(grep -v '^# Error' "$res/$fault-base.BUILD") <(grep -v '^# Error' "$res/$fault-patched.BUILD"); then
+    echo "$fault: BUILD identical apart from the error comment" | tee -a "$res/faults.txt"
   else
-    echo "$fault DIFFERENT" | tee -a "$res/faults.txt"
+    echo "$fault: BUILD DIFFERENT" | tee -a "$res/faults.txt"
     diff "$res/$fault-base.BUILD" "$res/$fault-patched.BUILD" | tee -a "$res/faults.txt" || true
     status=1
   fi
-  grep -h '^# Error' "$res/$fault-patched.BUILD" | tee -a "$res/faults.txt" || true
+  if ! cmp -s "$res/$fault-base.contents" "$res/$fault-patched.contents"; then
+    echo "$fault: repository files DIFFERENT" | tee -a "$res/faults.txt"
+    status=1
+  fi
 done
 rm -rf "$scratch" || sudo rm -rf "$scratch"
 exit $status
