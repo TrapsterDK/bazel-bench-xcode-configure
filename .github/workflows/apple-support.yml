@@ -52,7 +52,8 @@ jobs:
           USE_BAZEL_VERSION: ${{ matrix.bazel }}
         run: |
           bazel test --test_output=errors //test:execute_concurrently_test //test:execute_concurrently_serial_test
-          bazel build @local_config_xcode//:all
+          # Bazel 7 can't analyze apple_support's xcode_version rule, so only fetch the repository.
+          bazel fetch --repo=@local_config_xcode
           cat "$(bazel info output_base)"/external/*local_config_xcode/BUILD
 
   bench:

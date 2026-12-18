@@ -7,7 +7,7 @@ TrapsterDK/apple_support. Both are used through `local_path_override` from a wor
 `consumer.sh`, with the same Bazel (`bazel` input, upstream release via Bazelisk).
 
 - `test`: the change's tests in apple_support, on Bazel 7.4.0 (the lowest it supports) and 9.3.3,
-  then the BUILD file of `@local_config_xcode`.
+  then the fetched BUILD file of `@local_config_xcode`.
 - `bench`: `bench.sh` runs alternating rounds (base first in odd rounds, patched first in even
   ones). Every fetch uses a new output base, so a new server; in `cold` mode `xcrun --kill-cache`
   and `sudo purge` run before each fetch. Times are the "Fetching repository" profile event and
