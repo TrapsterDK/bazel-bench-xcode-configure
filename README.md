@@ -19,7 +19,8 @@ the same Bazel binary (devhusdk `9.4.0-dx31`).
 1. in `cold` mode (the default), empties the xcrun cache (`xcrun --kill-cache`) and the disk
    cache (`sudo purge`); `warm` mode leaves both as the previous measurement left them;
 2. runs `bazel fetch --repo=@xc_<arm>` with a new output base, so a new server;
-3. takes the duration of the repository's "Fetching repository" profile event, and the wall time
+3. takes the duration of the repository function's profile event ("Starlark repository function
+   call" named after the repository), and the wall time
    of the whole command;
 4. keeps the generated `BUILD` file and the repository's directory listing, which must be
    byte-identical between the two arms of a round.

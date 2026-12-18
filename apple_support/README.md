@@ -10,7 +10,7 @@ TrapsterDK/apple_support. Both are used through `local_path_override` from a wor
   then the fetched BUILD file of `@local_config_xcode`.
 - `bench`: `bench.sh` runs alternating rounds (base first in odd rounds, patched first in even
   ones). Every fetch uses a new output base, so a new server; in `cold` mode `xcrun --kill-cache`
-  and `sudo purge` run before each fetch. Times are the "Fetching repository" profile event and
+  and `sudo purge` run before each fetch. Times are the repository function's profile event and
   the whole command's wall time. The generated BUILD file and the repository's file list must be
   byte-identical between the arms of a round.
 - `faults`: `faults.sh` breaks a non-selected Xcode's `xcodebuild` (exits 1, missing, never exits
