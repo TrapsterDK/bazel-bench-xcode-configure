@@ -1,0 +1,136 @@
+# Tests and benchmarks a bazelbuild/apple_support change to its xcode_configure repository rule on
+# GitHub-hosted macOS runners. See apple_support/README.md.
+name: apple-support
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: apple_support commit before the change
+        default: a719f4edba1f8faf22ca092e1d75432c0bcc718d
+      patched:
+        description: apple_support commit with the change (TrapsterDK/apple_support)
+        default: xcode-configure-speed
+      rounds:
+        description: Alternating rounds per runner and mode
+        default: "10"
+      bazel:
+        description: Bazel version for the bench and fault jobs
+        default: 9.3.3
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+        bazel: [7.4.0, 9.3.3]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: TrapsterDK/apple_support
+          ref: ${{ inputs.patched }}
+      - uses: bazelbuild/setup-bazelisk@v3
+      # Bazel prefers IPv6 when there is an IPv6 default route, and on these runners that route
+      # reaches nothing ("No route to host" from the registry).
+      - name: Drop the IPv6 default route
+        run: |
+          netstat -rn -f inet6 | awk '/^default/ {print $2, $4}' | while read -r gateway netif; do
+            sudo route -n delete -inet6 default "$gateway" -ifscope "$netif" || true
+          done
+      - name: Test
+        env:
+          USE_BAZEL_VERSION: ${{ matrix.bazel }}
+        run: |
+          bazel test --test_output=errors //test:execute_concurrently_test //test:execute_concurrently_serial_test //test:xcode_config_test //test:available_xcodes_test
+          bazel build @local_config_xcode//:all
+          cat "$(bazel info output_base)"/external/*local_config_xcode/BUILD
+
+  bench:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+        mode: [cold, warm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: bazelbuild/apple_support
+          ref: ${{ inputs.base }}
+          path: src-base
+      - uses: actions/checkout@v4
+        with:
+          repository: TrapsterDK/apple_support
+          ref: ${{ inputs.patched }}
+          path: src-patched
+      - uses: bazelbuild/setup-bazelisk@v3
+      # Bazel prefers IPv6 when there is an IPv6 default route, and on these runners that route
+      # reaches nothing ("No route to host" from the registry).
+      - name: Drop the IPv6 default route
+        run: |
+          netstat -rn -f inet6 | awk '/^default/ {print $2, $4}' | while read -r gateway netif; do
+            sudo route -n delete -inet6 default "$gateway" -ifscope "$netif" || true
+          done
+      - name: Bench
+        env:
+          USE_BAZEL_VERSION: ${{ inputs.bazel }}
+        run: |
+          git -C src-base rev-parse HEAD > "$RUNNER_TEMP/revs.txt"
+          git -C src-patched rev-parse HEAD >> "$RUNNER_TEMP/revs.txt"
+          apple_support/bench.sh "$(command -v bazel)" "$RUNNER_TEMP/res" "${{ inputs.rounds }}" "${{ matrix.mode }}" "$PWD/src-base" "$PWD/src-patched"
+          mv "$RUNNER_TEMP/revs.txt" "$RUNNER_TEMP/res/"
+      - name: Summarize
+        if: always()
+        run: python3 -I bench/summarize.py "$RUNNER_TEMP/res" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: res-${{ matrix.mode }}-${{ matrix.runner }}
+          path: ${{ runner.temp }}/res
+
+  faults:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: bazelbuild/apple_support
+          ref: ${{ inputs.base }}
+          path: src-base
+      - uses: actions/checkout@v4
+        with:
+          repository: TrapsterDK/apple_support
+          ref: ${{ inputs.patched }}
+          path: src-patched
+      - uses: bazelbuild/setup-bazelisk@v3
+      # Bazel prefers IPv6 when there is an IPv6 default route, and on these runners that route
+      # reaches nothing ("No route to host" from the registry).
+      - name: Drop the IPv6 default route
+        run: |
+          netstat -rn -f inet6 | awk '/^default/ {print $2, $4}' | while read -r gateway netif; do
+            sudo route -n delete -inet6 default "$gateway" -ifscope "$netif" || true
+          done
+      - name: Faults
+        env:
+          USE_BAZEL_VERSION: ${{ inputs.bazel }}
+        run: apple_support/faults.sh "$(command -v bazel)" "$RUNNER_TEMP/res" "$PWD/src-base" "$PWD/src-patched"
+      - if: always()
+        run: cat "$RUNNER_TEMP/res/faults.txt" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: faults-${{ matrix.runner }}
+          path: ${{ runner.temp }}/res
